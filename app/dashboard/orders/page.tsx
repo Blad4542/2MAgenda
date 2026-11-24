@@ -530,7 +530,11 @@ export default function OrdersPage() {
         if (c) customerId = c;
         const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
         if (customerId && vDesc.trim()) {
-          vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
+          if (!isNewVehicle && vehicleId) {
+            await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
+          } else {
+            vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
+          }
         }
       }
       const vehicleText = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";

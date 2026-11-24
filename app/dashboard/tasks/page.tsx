@@ -429,7 +429,13 @@ export default function TasksPage() {
         if (form.phone.replace(/\D/g, "").length >= 6) {
           customerId = await findOrCreateCustomer(supabase, form.phone, form.name);
           const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
-          if (vDesc.trim()) vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
+          if (vDesc.trim()) {
+            if (!isNewVehicle && vehicleId) {
+              await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
+            } else {
+              vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
+            }
+          }
         }
       } catch { /* non-fatal */ }
 
@@ -716,7 +722,7 @@ export default function TasksPage() {
 
       <Table
         {...sharedTableProps}
-        list={tasks.filter(t => t.status !== "Quoted" && t.status !== "Waiting")}
+        list={tasks.filter(t => t.status !== "Quoted" && t.status !== "Waiting").sort((a, b) => new Date(a.created_at ?? 0).getTime() - new Date(b.created_at ?? 0).getTime())}
         title="Pendientes / Cotizando"
         onEdit={editTask}
         onDelete={del}
