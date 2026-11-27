@@ -228,6 +228,7 @@ function ApptDetailModal({
                 </>
               )}
             </div>
+          </div>
           {onReagendar && (
             <div className="px-5 pb-4 pt-2 shrink-0 border-t border-gray-100">
               <button
