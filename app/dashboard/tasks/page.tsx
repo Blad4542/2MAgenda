@@ -279,6 +279,7 @@ export default function TasksPage() {
   const [formError, setFormError] = useState("");
   const [customerVehicles, setCustomerVehicles] = useState<VehicleRecord[]>([]);
   const [isNewVehicle, setIsNewVehicle] = useState(true);
+  const [noVehicle, setNoVehicle] = useState(false);
   const [vehicleFields, setVehicleFields] = useState({ make: "", model: "", year: "" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
@@ -397,6 +398,7 @@ export default function TasksPage() {
     setForm({ name: "", phone: "", description: "", status: "Pending", vehicle: "", customer_id: undefined, vehicle_id: undefined, notes: "", image_urls: [] });
     setFormError("");
     setVehicleFields({ make: "", model: "", year: "" });
+    setNoVehicle(false);
     setCustomerVehicles([]);
     setIsNewVehicle(true);
     setImageFiles([]);
@@ -423,17 +425,20 @@ export default function TasksPage() {
     setSaving(true);
     try {
       let customerId = form.customer_id;
-      let vehicleId = form.vehicle_id;
+      let vehicleId = noVehicle ? undefined : form.vehicle_id;
       let imageUrls = [...(form.image_urls ?? [])];
       try {
         if (form.phone.replace(/\D/g, "").length >= 6) {
           customerId = await findOrCreateCustomer(supabase, form.phone, form.name);
-          const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
-          if (vDesc.trim()) {
-            if (!isNewVehicle && vehicleId) {
-              await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
-            } else {
-              vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
+          if (customerId && form.name.trim()) await supabase.from("customers").update({ name: form.name.trim() }).eq("id", customerId);
+          if (!noVehicle) {
+            const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
+            if (vDesc.trim()) {
+              if (!isNewVehicle && vehicleId) {
+                await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
+              } else {
+                vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
+              }
             }
           }
         }
@@ -632,6 +637,7 @@ export default function TasksPage() {
         if (cust) setForm(prev => ({ ...prev, name: cust.name || prev.name, phone: cust.phone || prev.phone }));
       }
     } else { setCustomerVehicles([]); setIsNewVehicle(true); }
+    setNoVehicle(!task.vehicle && !task.vehicle_id);
     // Load quote items for edit modal
     setDetailTask(task);
     setNewItemText("");
@@ -767,18 +773,28 @@ export default function TasksPage() {
             </div>
             <div><label className={lbl}>Nombre</label><input className={inp} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
             <div>
-              <label className={lbl}>Vehículo</label>
-              {customerVehicles.length > 0 && (
-                <select className={inp} value={isNewVehicle ? "__new__" : (form.vehicle_id ?? "")} onChange={onVehicleSelect}>
-                  {customerVehicles.map(v => <option key={v.id} value={v.id}>{vehicleLabel(v)}</option>)}
-                  <option value="__new__">+ Nuevo vehículo</option>
-                </select>
-              )}
-              <div className={`grid grid-cols-3 gap-2 ${customerVehicles.length > 0 ? "mt-2" : ""}`}>
-                <input className={inp} placeholder="Marca" value={vehicleFields.make} onChange={e => { const u = { ...vehicleFields, make: e.target.value }; setVehicleFields(u); setForm(f => ({ ...f, vehicle: buildVehicleDescription(u.make, u.model, u.year) })); }} />
-                <input className={inp} placeholder="Modelo" value={vehicleFields.model} onChange={e => { const u = { ...vehicleFields, model: e.target.value }; setVehicleFields(u); setForm(f => ({ ...f, vehicle: buildVehicleDescription(u.make, u.model, u.year) })); }} />
-                <input className={inp} placeholder="Año" value={vehicleFields.year} onChange={e => { const u = { ...vehicleFields, year: e.target.value }; setVehicleFields(u); setForm(f => ({ ...f, vehicle: buildVehicleDescription(u.make, u.model, u.year) })); }} />
+              <div className="flex items-center justify-between mb-1">
+                <label className={lbl}>Vehículo</label>
+                <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer select-none">
+                  <input type="checkbox" checked={noVehicle} onChange={e => { setNoVehicle(e.target.checked); if (e.target.checked) { setForm(f => ({ ...f, vehicle: "", vehicle_id: undefined })); setVehicleFields({ make: "", model: "", year: "" }); } }} className="rounded" />
+                  Sin vehículo
+                </label>
               </div>
+              {!noVehicle && (
+                <>
+                  {customerVehicles.length > 0 && (
+                    <select className={inp} value={isNewVehicle ? "__new__" : (form.vehicle_id ?? "")} onChange={onVehicleSelect}>
+                      {customerVehicles.map(v => <option key={v.id} value={v.id}>{vehicleLabel(v)}</option>)}
+                      <option value="__new__">+ Nuevo vehículo</option>
+                    </select>
+                  )}
+                  <div className={`grid grid-cols-3 gap-2 ${customerVehicles.length > 0 ? "mt-2" : ""}`}>
+                    <input className={inp} placeholder="Marca" value={vehicleFields.make} onChange={e => { const u = { ...vehicleFields, make: e.target.value }; setVehicleFields(u); setForm(f => ({ ...f, vehicle: buildVehicleDescription(u.make, u.model, u.year) })); }} />
+                    <input className={inp} placeholder="Modelo" value={vehicleFields.model} onChange={e => { const u = { ...vehicleFields, model: e.target.value }; setVehicleFields(u); setForm(f => ({ ...f, vehicle: buildVehicleDescription(u.make, u.model, u.year) })); }} />
+                    <input className={inp} placeholder="Año" value={vehicleFields.year} onChange={e => { const u = { ...vehicleFields, year: e.target.value }; setVehicleFields(u); setForm(f => ({ ...f, vehicle: buildVehicleDescription(u.make, u.model, u.year) })); }} />
+                  </div>
+                </>
+              )}
             </div>
             {/* Tareas */}
             <div className="border-t border-gray-100 pt-4">

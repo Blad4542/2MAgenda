@@ -527,7 +527,7 @@ export default function OrdersPage() {
       const phone = form.phone.trim();
       if (phone && name) {
         const c = await findOrCreateCustomer(supabase, phone, name);
-        if (c) customerId = c;
+        if (c) { customerId = c; if (name.trim()) await supabase.from("customers").update({ name: name.trim() }).eq("id", c); }
         const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
         if (customerId && vDesc.trim()) {
           if (!isNewVehicle && vehicleId) {

@@ -268,6 +268,24 @@ const Agenda = () => {
   }, []);
 
   useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("prefill");
+    if (!raw) return;
+    const p = new URLSearchParams(raw);
+    const name = p.get("name") ?? "";
+    const phone = p.get("phone") ?? "";
+    const vehicle = p.get("vehicle") ?? "";
+    const description = p.get("description") ?? "";
+    if (!name && !phone) return;
+    setCurrentTask(prev => ({ ...prev, name, phone, vehicle, description }));
+    setIsNewTask(true);
+    setIsModalOpen(true);
+    // Remove param from URL without reload
+    const url = new URL(window.location.href);
+    url.searchParams.delete("prefill");
+    window.history.replaceState({}, "", url.toString());
+  }, []);
+
+  useEffect(() => {
     if (weekView) fetchWeekData(selectedDate);
   }, [weekView, selectedDate]);
 

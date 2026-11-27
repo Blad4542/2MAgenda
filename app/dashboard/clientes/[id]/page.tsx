@@ -2,7 +2,7 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
-import { ChevronLeft, Car, Calendar, ShoppingBag, Pencil, Check, X, Plus, Trash2, FileText } from "lucide-react";
+import { ChevronLeft, Car, Calendar, ShoppingBag, Pencil, Check, X, Plus, Trash2, FileText, CalendarPlus } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale/es";
 import { waUrl, WaIcon } from "@/utils/wa";
@@ -92,9 +92,11 @@ const statusLabel: Record<string, string> = {
 function ApptDetailModal({
   appt,
   onClose,
+  onReagendar,
 }: {
   appt: Appointment;
   onClose: () => void;
+  onReagendar?: (appt: Appointment) => void;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [tasks, setTasks] = useState<ApptTask[]>([]);
@@ -226,7 +228,17 @@ function ApptDetailModal({
                 </>
               )}
             </div>
-          </div>
+          {onReagendar && (
+            <div className="px-5 pb-4 pt-2 shrink-0 border-t border-gray-100">
+              <button
+                onClick={() => { onReagendar(appt); onClose(); }}
+                className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors"
+              >
+                <CalendarPlus size={15} />
+                Re-agendar cita
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -625,7 +637,19 @@ export default function CustomerProfilePage() {
     </div>
 
       {selectedAppt && (
-        <ApptDetailModal appt={selectedAppt} onClose={() => setSelectedAppt(null)} />
+        <ApptDetailModal
+          appt={selectedAppt}
+          onClose={() => setSelectedAppt(null)}
+          onReagendar={(appt) => {
+            const params = new URLSearchParams({
+              name: appt.assigned_person,
+              phone: customer?.phone ?? "",
+              vehicle: appt.vehicle ?? "",
+              description: appt.description ?? "",
+            });
+            router.push(`/dashboard/agenda?prefill=${encodeURIComponent(params.toString())}`);
+          }}
+        />
       )}
     </>
   );
