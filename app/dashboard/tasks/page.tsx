@@ -752,7 +752,7 @@ export default function TasksPage() {
       />
       <Table
         {...sharedTableProps}
-        list={tasks.filter(t => t.status === "Quoted")}
+        list={tasks.filter(t => t.status === "Quoted").sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())}
         title="Cotizadas"
         onEdit={editTask}
         onDelete={del}

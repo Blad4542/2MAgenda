@@ -2,7 +2,8 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
-import { ChevronLeft, Car, Calendar, ShoppingBag, Pencil, Check, X, Plus, Trash2, FileText, CalendarPlus } from "lucide-react";
+import { ChevronLeft, Car, Calendar, ShoppingBag, Pencil, Check, X, Plus, Trash2, FileText, CalendarPlus, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { format } from "date-fns";
 import { es } from "date-fns/locale/es";
 import { waUrl, WaIcon } from "@/utils/wa";
@@ -506,12 +507,18 @@ export default function CustomerProfilePage() {
               const apptCount = appointments.filter(a => a.vehicle === v.description || a.vehicle === label).length;
               return (
                 <li key={v.id} className="flex items-center gap-3 px-5 py-3">
-                  <Car size={14} className="text-gray-300 shrink-0" aria-hidden="true" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-800">{label}</p>
-                    {v.plate && <p className="text-xs text-gray-400 font-mono">{v.plate}</p>}
-                  </div>
-                  <span className="text-xs text-gray-400">{apptCount} cita{apptCount !== 1 ? "s" : ""}</span>
+                  <Link
+                    href={`/dashboard/vehiculos/${v.id}`}
+                    className="flex items-center gap-3 flex-1 min-w-0 hover:opacity-70 transition-opacity"
+                  >
+                    <Car size={14} className="text-gray-300 shrink-0" aria-hidden="true" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-800">{label}</p>
+                      {v.plate && <p className="text-xs text-gray-400 font-mono">{v.plate}</p>}
+                    </div>
+                    <span className="text-xs text-gray-400">{apptCount} cita{apptCount !== 1 ? "s" : ""}</span>
+                    <ChevronRight size={14} className="text-gray-300 shrink-0" />
+                  </Link>
                   <button
                     onClick={() => deleteVehicle(v.id)}
                     className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
