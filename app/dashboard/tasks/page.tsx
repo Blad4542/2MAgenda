@@ -460,7 +460,7 @@ export default function TasksPage() {
 
       if (editing) {
         const { data: before } = await supabase.from("pending_tasks").select("*").eq("id", editing.id).single();
-        await supabase.from("pending_tasks").update({ ...form, customer_id: customerId, vehicle_id: vehicleId, image_urls: imageUrls }).eq("id", editing.id);
+        await supabase.from("pending_tasks").update({ ...form, customer_id: customerId, vehicle_id: vehicleId ?? null, image_urls: imageUrls }).eq("id", editing.id);
         await logAction(supabase, {
           table_name: "pending_tasks", record_id: editing.id, action: "update",
           description: `Editó cotización — ${form.name} | ${form.vehicle || "Sin vehículo"} | ${statusLabel[form.status]}`,
@@ -877,7 +877,7 @@ export default function TasksPage() {
 
       {lightboxUrl && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm"
           onClick={() => setLightboxUrl(null)}
         >
           <img
