@@ -17,6 +17,7 @@ import { waUrl, WaIcon } from "@/utils/wa";
 import { inp, lbl } from "@/utils/styles";
 import { lookupCustomer, findOrCreateCustomer, getCustomerVehicles, findOrCreateVehicle, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
 import { uploadImages } from "@/utils/uploadImages";
+import { useTablePagination } from "@/hooks/useTablePagination";
 
 type OrderStatus = "Por pedir" | "Pedido" | "En local" | "Entregado" | "Garantía";
 
@@ -38,8 +39,6 @@ interface OrderItem {
   price?: number | null;
   completed?: boolean;
 }
-
-const PAGE_SIZE = 10;
 
 const actionLabel: Record<string, string> = { create: "Creado", update: "Editado", delete: "Eliminado" };
 
@@ -65,11 +64,7 @@ function OrderTable({ list, title, orderItemDescriptions, onEdit, onDelete, onHi
   orderItemDescriptions: Record<string, string[]>;
   onEdit: (o: Order) => void; onDelete: (o: Order) => void; onHistory: (o: Order) => void; onPrint: (o: Order) => void; onPreview: (o: Order) => void; onAgendar?: (o: Order) => void; onConvertToQuote: (o: Order) => void;
 }) {
-  const [page, setPage] = useState(0);
-  const totalPages = Math.ceil(list.length / PAGE_SIZE);
-  const paginated = list.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setPage(0); }, [list.length]);
+  const { page, paginated, totalPages, setPage, pageSize } = useTablePagination(list);
 
   return (
     <div className="mb-8">
@@ -154,7 +149,7 @@ function OrderTable({ list, title, orderItemDescriptions, onEdit, onDelete, onHi
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 bg-gray-50">
               <span className="text-xs text-gray-400">
-                {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, list.length)} de {list.length}
+                {page * pageSize + 1}–{Math.min((page + 1) * pageSize, list.length)} de {list.length}
               </span>
               <div className="flex gap-1">
                 <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-200 disabled:opacity-30 transition-colors">

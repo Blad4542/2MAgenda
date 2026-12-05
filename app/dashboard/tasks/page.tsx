@@ -13,6 +13,7 @@ import { useRequireRole } from "@/hooks/useRequireRole";
 import { inp, lbl } from "@/utils/styles";
 import { lookupCustomer, getCustomerVehicles, findOrCreateCustomer, findOrCreateVehicle, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
 import { uploadImages } from "@/utils/uploadImages";
+import { useTablePagination } from "@/hooks/useTablePagination";
 
 interface Task {
   id: string;
@@ -34,8 +35,6 @@ interface QuoteItem {
   description: string;
   completed?: boolean;
 }
-
-const PAGE_SIZE = 10;
 
 const statusStyle: Record<Task["status"], string> = {
   Pending: "bg-amber-50 text-amber-700 border border-amber-200",
@@ -71,11 +70,7 @@ interface TableProps {
 }
 
 const Table = memo(function Table({ list, title, selected, itemCounts, taskDescriptions, onToggle, onToggleAll, onBulkDelete, onEdit, onDelete, onRowClick, isDropTarget, onRowDragStart, onDrop, onDragOver, onDragLeave, onConvertToOrder }: TableProps) {
-  const [page, setPage] = React.useState(0);
-  const totalPages = Math.ceil(list.length / PAGE_SIZE);
-  const paginated = list.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  // Reset page when list changes (e.g. search)
-  React.useEffect(() => { setPage(0); }, [list.length]);
+  const { page, paginated, totalPages, setPage, pageSize } = useTablePagination(list);
   const sel = list.map(t => t.id).filter(id => selected.has(id));
   const all = list.length > 0 && sel.length === list.length;
   return (
@@ -250,7 +245,7 @@ const Table = memo(function Table({ list, title, selected, itemCounts, taskDescr
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 bg-gray-50">
               <span className="text-xs text-gray-400">
-                {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, list.length)} de {list.length}
+                {page * pageSize + 1}–{Math.min((page + 1) * pageSize, list.length)} de {list.length}
               </span>
               <div className="flex gap-1">
                 <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-200 disabled:opacity-30 transition-colors">
