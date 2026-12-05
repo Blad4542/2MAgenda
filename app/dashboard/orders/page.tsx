@@ -15,9 +15,10 @@ import Modal from "@/components/Modal";
 import { v4 as uuidv4 } from "uuid";
 import { waUrl, WaIcon } from "@/utils/wa";
 import { inp, lbl } from "@/utils/styles";
-import { lookupCustomer, findOrCreateCustomer, getCustomerVehicles, findOrCreateVehicle, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
+import { findOrCreateCustomer, findOrCreateVehicle, getCustomerVehicles, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
 import { uploadImages } from "@/utils/uploadImages";
 import { useTablePagination } from "@/hooks/useTablePagination";
+import { useCustomerLookup } from "@/hooks/useCustomerLookup";
 
 type OrderStatus = "Por pedir" | "Pedido" | "En local" | "Entregado" | "Garantía";
 
@@ -174,9 +175,7 @@ export default function OrdersPage() {
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
   const [form, setForm] = useState(emptyForm);
-  const [customerVehicles, setCustomerVehicles] = useState<VehicleRecord[]>([]);
-  const [isNewVehicle, setIsNewVehicle] = useState(true);
-  const [vehicleFields, setVehicleFields] = useState({ make: "", model: "", year: "" });
+  const { lookup: lookupPhone, customerVehicles, isNewVehicle, vehicleFields, setVehicleFields, setCustomerVehicles, setIsNewVehicle } = useCustomerLookup(supabase);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [onlyWithBalance, setOnlyWithBalance] = useState(false);
@@ -255,21 +254,14 @@ export default function OrdersPage() {
   const handleBalanceFilter = (checked: boolean) => { setOnlyWithBalance(checked); fetchOrders(search, checked); };
 
   const onPhoneBlur = async () => {
-    const digits = form.phone.replace(/\D/g, "");
-    if (!digits || digits.length < 6) return;
-    const match = await lookupCustomer(supabase, form.phone);
-    if (!match) { setCustomerVehicles([]); setIsNewVehicle(true); return; }
-    const vehicles = await getCustomerVehicles(supabase, match.id);
-    setCustomerVehicles(vehicles);
-    setIsNewVehicle(vehicles.length === 0);
-    const firstV = vehicles[0];
-    if (firstV) setVehicleFields({ make: firstV.make ?? "", model: firstV.model ?? "", year: firstV.year ? String(firstV.year) : "" });
+    const { customer, firstVehicle } = await lookupPhone(form.phone);
+    if (!customer) return;
     setForm(f => ({
       ...f,
-      customer_name: f.customer_name || match.name,
-      customer_id: match.id,
-      vehicle_id: firstV?.id ?? "",
-      vehicle: firstV ? vehicleLabel(firstV) : f.vehicle,
+      customer_name: f.customer_name || customer.name,
+      customer_id: customer.id,
+      vehicle_id: firstVehicle?.id ?? "",
+      vehicle: firstVehicle ? vehicleLabel(firstVehicle) : f.vehicle,
     }));
   };
 

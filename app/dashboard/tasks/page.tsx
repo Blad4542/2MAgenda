@@ -11,9 +11,10 @@ import { notifyAdmin } from "@/utils/notifications";
 import { waUrl, WaIcon } from "@/utils/wa";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { inp, lbl } from "@/utils/styles";
-import { lookupCustomer, getCustomerVehicles, findOrCreateCustomer, findOrCreateVehicle, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
+import { getCustomerVehicles, findOrCreateCustomer, findOrCreateVehicle, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
 import { uploadImages } from "@/utils/uploadImages";
 import { useTablePagination } from "@/hooks/useTablePagination";
+import { useCustomerLookup } from "@/hooks/useCustomerLookup";
 
 interface Task {
   id: string;
@@ -273,10 +274,8 @@ export default function TasksPage() {
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
-  const [customerVehicles, setCustomerVehicles] = useState<VehicleRecord[]>([]);
-  const [isNewVehicle, setIsNewVehicle] = useState(true);
+  const { lookup: lookupPhone, customerVehicles, isNewVehicle, vehicleFields, setVehicleFields, setCustomerVehicles, setIsNewVehicle } = useCustomerLookup(supabase);
   const [noVehicle, setNoVehicle] = useState(false);
-  const [vehicleFields, setVehicleFields] = useState({ make: "", model: "", year: "" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -356,21 +355,14 @@ export default function TasksPage() {
   }, [fetchTasks, supabase]);
 
   const onPhoneBlur = async () => {
-    const digits = form.phone.replace(/\D/g, "");
-    if (digits.length < 6) return;
-    const match = await lookupCustomer(supabase, form.phone);
-    if (!match) { setCustomerVehicles([]); setIsNewVehicle(true); return; }
-    const vehicles = await getCustomerVehicles(supabase, match.id);
-    setCustomerVehicles(vehicles);
-    setIsNewVehicle(vehicles.length === 0);
-    const firstV = vehicles[0];
-    if (firstV) setVehicleFields({ make: firstV.make ?? "", model: firstV.model ?? "", year: firstV.year ? String(firstV.year) : "" });
+    const { customer, firstVehicle } = await lookupPhone(form.phone);
+    if (!customer) return;
     setForm(f => ({
       ...f,
-      name: f.name || match.name,
-      customer_id: match.id,
-      vehicle_id: firstV?.id ?? undefined,
-      vehicle: firstV ? vehicleLabel(firstV) : f.vehicle,
+      name: f.name || customer.name,
+      customer_id: customer.id,
+      vehicle_id: firstVehicle?.id ?? undefined,
+      vehicle: firstVehicle ? vehicleLabel(firstVehicle) : f.vehicle,
     }));
   };
 
