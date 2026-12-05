@@ -16,9 +16,9 @@ import { v4 as uuidv4 } from "uuid";
 import { waUrl, WaIcon } from "@/utils/wa";
 import { inp, lbl } from "@/utils/styles";
 import { findOrCreateCustomer, findOrCreateVehicle, getCustomerVehicles, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
-import { uploadImages } from "@/utils/uploadImages";
 import { useTablePagination } from "@/hooks/useTablePagination";
 import { useCustomerLookup } from "@/hooks/useCustomerLookup";
+import { useSaveOrder } from "@/hooks/useSaveOrder";
 
 type OrderStatus = "Por pedir" | "Pedido" | "En local" | "Entregado" | "Garantía";
 
@@ -185,8 +185,7 @@ export default function OrdersPage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [previewOrder, setPreviewOrder] = useState<Order | null>(null);
   const [previewHtml, setPreviewHtml] = useState("");
-  const [formError, setFormError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const { saving, formError, setFormError, save: doSaveOrder } = useSaveOrder(supabase);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [detailItems, setDetailItems] = useState<OrderItem[]>([]);
   const [newItemText, setNewItemText] = useState("");
@@ -507,69 +506,50 @@ export default function OrdersPage() {
     if (!name) { setFormError("Nombre es obligatorio."); return; }
     if (form.phone.trim() && form.phone.replace(/\D/g, "").length < 8) { setFormError("El teléfono debe tener al menos 8 dígitos."); return; }
     if (detailItems.length === 0) { setFormError("Debes agregar al menos una tarea."); return; }
-    setFormError("");
-    setSaving(true);
-    try {
-      let customerId = form.customer_id || undefined;
-      let vehicleId = form.vehicle_id || undefined;
-      const phone = form.phone.trim();
-      if (phone && name) {
-        const c = await findOrCreateCustomer(supabase, phone, name);
-        if (c) { customerId = c; if (name.trim()) await supabase.from("customers").update({ name: name.trim() }).eq("id", c); }
-        const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
-        if (customerId && vDesc.trim()) {
-          if (!isNewVehicle && vehicleId) {
-            await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
-          } else {
-            vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
-          }
+
+    let customerId = form.customer_id || undefined;
+    let vehicleId = form.vehicle_id || undefined;
+    const phone = form.phone.trim();
+    if (phone && name) {
+      const c = await findOrCreateCustomer(supabase, phone, name);
+      if (c) { customerId = c; if (name.trim()) await supabase.from("customers").update({ name: name.trim() }).eq("id", c); }
+      const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
+      if (customerId && vDesc.trim()) {
+        if (!isNewVehicle && vehicleId) {
+          await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
+        } else {
+          vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
         }
       }
-      const vehicleText = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
-      let imageUrls = [...(form.image_urls ?? [])];
-      if (imageFiles.length > 0) {
-        const baseId = editing?.id ?? uuidv4();
-        try {
-          const newUrls = await uploadImages(supabase, imageFiles, "order-images", `orders/${baseId}`);
-          imageUrls = [...imageUrls, ...newUrls];
-        } catch (err) {
-          setFormError(err instanceof Error ? err.message : "Error al subir imágenes.");
-          setSaving(false);
-          return;
-        }
-      }
-      const payload = {
-        customer_name: name, phone, product_description: form.product_description?.trim() || null,
-        total_amount: Number(form.total_amount) || 0, initial_payment: Number(form.initial_payment) || 0,
-        status: form.status, customer_id: customerId || null,
-        vehicle: vehicleText || null, vehicle_id: vehicleId || null,
-        image_urls: imageUrls.length ? imageUrls : null,
-      };
-      if (editing) {
-        const { data: before } = await supabase.from("orders").select("*").eq("id", editing.id).single();
-        const { error } = await supabase.from("orders").update(payload).eq("id", editing.id);
-        if (error) throw new Error(error.message);
-        await logAction(supabase, {
-          table_name: "orders", record_id: editing.id, action: "update",
-          description: `Editó pedido — ${name} | ${payload.vehicle || "Sin vehículo"} | ${payload.status} | ₡${Number(form.total_amount).toLocaleString("es-CR")}`,
-          user_email: userEmail,
-          before_data: before ?? undefined,
-          after_data: { customer_name: name, phone, vehicle: payload.vehicle, status: payload.status, total_amount: payload.total_amount, initial_payment: payload.initial_payment, product_description: payload.product_description },
-        });
-      } else {
-        const id = uuidv4();
-        const { error } = await supabase.from("orders").insert({ id, order_date: new Date().toISOString().split("T")[0], ...payload });
-        if (error) throw new Error(error.message);
-        if (detailItems.length > 0) {
-          await supabase.from("order_items").insert(detailItems.map(item => ({ id: item.id, order_id: id, description: item.description, price: item.price ?? null })));
-        }
-        await logAction(supabase, {
-          table_name: "orders", record_id: id, action: "create",
-          description: `Nuevo pedido — ${name} | ${payload.vehicle || "Sin vehículo"} | ${payload.status} | ₡${Number(form.total_amount).toLocaleString("es-CR")}`,
-          user_email: userEmail,
-        });
-        await notifyAdmin(supabase, { type: "order", message: `Nuevo pedido — ${name}`, record_id: id });
-      }
+    }
+    const vehicleText = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
+
+    let beforeData: Record<string, unknown> | undefined;
+    if (editing) {
+      const { data: before } = await supabase.from("orders").select("*").eq("id", editing.id).single();
+      beforeData = before ?? undefined;
+    }
+
+    const result = await doSaveOrder({
+      supabase,
+      name,
+      phone,
+      productDescription: form.product_description,
+      totalAmount: Number(form.total_amount) || 0,
+      initialPayment: Number(form.initial_payment) || 0,
+      status: form.status,
+      customerId,
+      vehicleId,
+      vehicleText,
+      imageUrls: form.image_urls ?? [],
+      imageFiles,
+      detailItems,
+      editingId: editing?.id,
+      userEmail,
+      beforeData,
+    });
+
+    if (result) {
       setIsOpen(false);
       setForm(emptyForm);
       setEditing(null);
@@ -580,10 +560,6 @@ export default function OrdersPage() {
       setNewItemText("");
       setNewItemPrice("");
       fetchOrders();
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Error al guardar. Intenta de nuevo.");
-    } finally {
-      setSaving(false);
     }
   };
 
