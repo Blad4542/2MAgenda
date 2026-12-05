@@ -12,6 +12,7 @@ import { waUrl, WaIcon } from "@/utils/wa";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { inp, lbl } from "@/utils/styles";
 import { lookupCustomer, getCustomerVehicles, findOrCreateCustomer, findOrCreateVehicle, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
+import { uploadImages } from "@/utils/uploadImages";
 
 interface Task {
   id: string;
@@ -446,16 +447,14 @@ export default function TasksPage() {
 
       if (imageFiles.length > 0) {
         const baseId = editing?.id ?? uuidv4();
-        const uploaded = await Promise.all(imageFiles.map(async (file) => {
-          const ext = file.name.split(".").pop() ?? "jpg";
-          const path = `${baseId}_${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-          const { data, error } = await supabase.storage.from("task-images").upload(path, file, { upsert: false });
-          if (error) return null;
-          return supabase.storage.from("task-images").getPublicUrl(data.path).data.publicUrl;
-        }));
-        const failed = uploaded.filter(u => u === null);
-        if (failed.length) { setFormError(`Error al subir ${failed.length} imagen(es).`); setSaving(false); return; }
-        imageUrls = [...imageUrls, ...(uploaded as string[])];
+        try {
+          const newUrls = await uploadImages(supabase, imageFiles, "task-images", baseId);
+          imageUrls = [...imageUrls, ...newUrls];
+        } catch (err) {
+          setFormError(err instanceof Error ? err.message : "Error al subir imágenes.");
+          setSaving(false);
+          return;
+        }
       }
 
       if (editing) {
