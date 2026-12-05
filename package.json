@@ -4,7 +4,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "generate-pdf": "md-to-pdf README.md --pdf-options '{\"format\": \"A4\", \"margin\": {\"top\": \"20mm\", \"right\": \"20mm\", \"bottom\": \"20mm\", \"left\": \"20mm\"}}'"
+    "generate-pdf": "md-to-pdf README.md --pdf-options '{\"format\": \"A4\", \"margin\": {\"top\": \"20mm\", \"right\": \"20mm\", \"bottom\": \"20mm\", \"left\": \"20mm\"}}'"  ,
+    "test": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vitest run",
+    "test:watch": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vitest",
+    "test:ui": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vitest --ui",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@headlessui/react": "^1.7.18",
@@ -25,12 +29,19 @@
     "uuid": "^11.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
     "@types/node": "^22.0.0",
     "@types/react": "18.2.48",
     "@types/react-datepicker": "^6.2.0",
     "@types/react-dom": "18.2.18",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/ui": "^5.1.2",
     "babel-plugin-react-compiler": "^1.0.0",
     "encoding": "^0.1.13",
-    "md-to-pdf": "^5.2.5"
+    "jsdom": "^31.0.1",
+    "md-to-pdf": "^5.2.5",
+    "vitest": "^5.1.2"
   }
 }
