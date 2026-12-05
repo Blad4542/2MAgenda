@@ -531,7 +531,6 @@ export default function OrdersPage() {
     }
 
     const result = await doSaveOrder({
-      supabase,
       name,
       phone,
       productDescription: form.product_description,

@@ -2,11 +2,13 @@ import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { saveOrder, type SaveOrderParams, type SaveOrderResult } from "@/utils/saveOrder";
 
+type SaveOrderInput = Omit<SaveOrderParams, "supabase">;
+
 interface UseSaveOrderReturn {
   saving: boolean;
   formError: string;
   setFormError: (msg: string) => void;
-  save: (params: SaveOrderParams) => Promise<SaveOrderResult | null>;
+  save: (params: SaveOrderInput) => Promise<SaveOrderResult | null>;
   clearError: () => void;
 }
 
@@ -14,7 +16,7 @@ export function useSaveOrder(supabase: SupabaseClient): UseSaveOrderReturn {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  const save = async (params: SaveOrderParams): Promise<SaveOrderResult | null> => {
+  const save = async (params: SaveOrderInput): Promise<SaveOrderResult | null> => {
     setSaving(true);
     setFormError("");
     try {

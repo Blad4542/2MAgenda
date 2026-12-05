@@ -7,11 +7,8 @@ export function useTablePagination<T>(list: T[], pageSize: number = DEFAULT_PAGE
   const totalPages = Math.ceil(list.length / pageSize);
 
   useEffect(() => {
-    setPage((current) => {
-      const newTotalPages = Math.ceil(list.length / pageSize);
-      return current >= newTotalPages ? 0 : current;
-    });
-  }, [list.length, pageSize]);
+    setPage((current) => (current >= totalPages ? 0 : current));
+  }, [totalPages]);
 
   const paginated = useMemo(
     () => list.slice(page * pageSize, (page + 1) * pageSize),

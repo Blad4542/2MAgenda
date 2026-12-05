@@ -1,10 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-/**
- * Uploads files to Supabase Storage and returns public URLs.
- * Each file is stored at: `<baseId>_<timestamp>_<random>.<ext>`
- * Throws if any upload fails.
- */
 export async function uploadImages(
   supabase: SupabaseClient,
   files: File[],

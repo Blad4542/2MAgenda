@@ -426,7 +426,6 @@ export default function TasksPage() {
     }
 
     const result = await doSaveTask({
-      supabase,
       name: form.name,
       phone: form.phone,
       description: form.description,
