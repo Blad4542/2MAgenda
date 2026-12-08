@@ -11,7 +11,10 @@ import { notifyAdmin } from "@/utils/notifications";
 import { waUrl, WaIcon } from "@/utils/wa";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { inp, lbl } from "@/utils/styles";
-import { lookupCustomer, getCustomerVehicles, findOrCreateCustomer, findOrCreateVehicle, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
+import { getCustomerVehicles, findOrCreateCustomer, findOrCreateVehicle, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
+import { useTablePagination } from "@/hooks/useTablePagination";
+import { useCustomerLookup } from "@/hooks/useCustomerLookup";
+import { useSaveTask } from "@/hooks/useSaveTask";
 
 interface Task {
   id: string;
@@ -33,8 +36,6 @@ interface QuoteItem {
   description: string;
   completed?: boolean;
 }
-
-const PAGE_SIZE = 10;
 
 const statusStyle: Record<Task["status"], string> = {
   Pending: "bg-amber-50 text-amber-700 border border-amber-200",
@@ -70,11 +71,7 @@ interface TableProps {
 }
 
 const Table = memo(function Table({ list, title, selected, itemCounts, taskDescriptions, onToggle, onToggleAll, onBulkDelete, onEdit, onDelete, onRowClick, isDropTarget, onRowDragStart, onDrop, onDragOver, onDragLeave, onConvertToOrder }: TableProps) {
-  const [page, setPage] = React.useState(0);
-  const totalPages = Math.ceil(list.length / PAGE_SIZE);
-  const paginated = list.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  // Reset page when list changes (e.g. search)
-  React.useEffect(() => { setPage(0); }, [list.length]);
+  const { page, paginated, totalPages, setPage, pageSize } = useTablePagination(list);
   const sel = list.map(t => t.id).filter(id => selected.has(id));
   const all = list.length > 0 && sel.length === list.length;
   return (
@@ -249,7 +246,7 @@ const Table = memo(function Table({ list, title, selected, itemCounts, taskDescr
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 bg-gray-50">
               <span className="text-xs text-gray-400">
-                {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, list.length)} de {list.length}
+                {page * pageSize + 1}–{Math.min((page + 1) * pageSize, list.length)} de {list.length}
               </span>
               <div className="flex gap-1">
                 <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-200 disabled:opacity-30 transition-colors">
@@ -276,14 +273,11 @@ export default function TasksPage() {
   const [form, setForm] = useState<Omit<Task, "id" | "created_at">>({ name: "", phone: "", description: "", status: "Pending", vehicle: "", customer_id: undefined, vehicle_id: undefined, notes: "", image_urls: [] });
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-  const [formError, setFormError] = useState("");
-  const [customerVehicles, setCustomerVehicles] = useState<VehicleRecord[]>([]);
-  const [isNewVehicle, setIsNewVehicle] = useState(true);
+  const { saving, formError, setFormError, save: doSaveTask } = useSaveTask(supabase);
+  const { lookup: lookupPhone, customerVehicles, isNewVehicle, vehicleFields, setVehicleFields, setCustomerVehicles, setIsNewVehicle } = useCustomerLookup(supabase);
   const [noVehicle, setNoVehicle] = useState(false);
-  const [vehicleFields, setVehicleFields] = useState({ make: "", model: "", year: "" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [userEmail, setUserEmail] = useState<string | undefined>(undefined);
   const [draggingTask, setDraggingTask] = useState<Task | null>(null);
@@ -360,21 +354,14 @@ export default function TasksPage() {
   }, [fetchTasks, supabase]);
 
   const onPhoneBlur = async () => {
-    const digits = form.phone.replace(/\D/g, "");
-    if (digits.length < 6) return;
-    const match = await lookupCustomer(supabase, form.phone);
-    if (!match) { setCustomerVehicles([]); setIsNewVehicle(true); return; }
-    const vehicles = await getCustomerVehicles(supabase, match.id);
-    setCustomerVehicles(vehicles);
-    setIsNewVehicle(vehicles.length === 0);
-    const firstV = vehicles[0];
-    if (firstV) setVehicleFields({ make: firstV.make ?? "", model: firstV.model ?? "", year: firstV.year ? String(firstV.year) : "" });
+    const { customer, firstVehicle } = await lookupPhone(form.phone);
+    if (!customer) return;
     setForm(f => ({
       ...f,
-      name: f.name || match.name,
-      customer_id: match.id,
-      vehicle_id: firstV?.id ?? undefined,
-      vehicle: firstV ? vehicleLabel(firstV) : f.vehicle,
+      name: f.name || customer.name,
+      customer_id: customer.id,
+      vehicle_id: firstVehicle?.id ?? undefined,
+      vehicle: firstVehicle ? vehicleLabel(firstVehicle) : f.vehicle,
     }));
   };
 
@@ -409,81 +396,57 @@ export default function TasksPage() {
 
   const save = async () => {
     if (saving) return;
-    if (!form.name.trim() || !form.phone.trim()) {
-      setFormError("Nombre y teléfono son obligatorios.");
-      return;
-    }
-    if (form.phone.replace(/\D/g, "").length < 8) {
-      setFormError("El teléfono debe tener al menos 8 dígitos.");
-      return;
-    }
-    if (detailItems.length === 0) {
-      setFormError("Debes agregar al menos una tarea.");
-      return;
-    }
-    setFormError("");
-    setSaving(true);
+    if (!form.name.trim() || !form.phone.trim()) { setFormError("Nombre y teléfono son obligatorios."); return; }
+    if (form.phone.replace(/\D/g, "").length < 8) { setFormError("El teléfono debe tener al menos 8 dígitos."); return; }
+    if (detailItems.length === 0) { setFormError("Debes agregar al menos una tarea."); return; }
+
+    let customerId = form.customer_id;
+    let vehicleId = noVehicle ? undefined : form.vehicle_id;
     try {
-      let customerId = form.customer_id;
-      let vehicleId = noVehicle ? undefined : form.vehicle_id;
-      let imageUrls = [...(form.image_urls ?? [])];
-      try {
-        if (form.phone.replace(/\D/g, "").length >= 6) {
-          customerId = await findOrCreateCustomer(supabase, form.phone, form.name);
-          if (customerId && form.name.trim()) await supabase.from("customers").update({ name: form.name.trim() }).eq("id", customerId);
-          if (!noVehicle) {
-            const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
-            if (vDesc.trim()) {
-              if (!isNewVehicle && vehicleId) {
-                await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
-              } else {
-                vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
-              }
+      if (form.phone.replace(/\D/g, "").length >= 6) {
+        customerId = await findOrCreateCustomer(supabase, form.phone, form.name);
+        if (customerId && form.name.trim()) await supabase.from("customers").update({ name: form.name.trim() }).eq("id", customerId);
+        if (!noVehicle) {
+          const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
+          if (vDesc.trim()) {
+            if (!isNewVehicle && vehicleId) {
+              await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
+            } else {
+              vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
             }
           }
         }
-      } catch { /* non-fatal */ }
-
-      if (imageFiles.length > 0) {
-        const baseId = editing?.id ?? uuidv4();
-        const uploaded = await Promise.all(imageFiles.map(async (file) => {
-          const ext = file.name.split(".").pop() ?? "jpg";
-          const path = `${baseId}_${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-          const { data, error } = await supabase.storage.from("task-images").upload(path, file, { upsert: false });
-          if (error) return null;
-          return supabase.storage.from("task-images").getPublicUrl(data.path).data.publicUrl;
-        }));
-        const failed = uploaded.filter(u => u === null);
-        if (failed.length) { setFormError(`Error al subir ${failed.length} imagen(es).`); setSaving(false); return; }
-        imageUrls = [...imageUrls, ...(uploaded as string[])];
       }
+    } catch { /* non-fatal */ }
 
-      if (editing) {
-        const { data: before } = await supabase.from("pending_tasks").select("*").eq("id", editing.id).single();
-        await supabase.from("pending_tasks").update({ ...form, customer_id: customerId, vehicle_id: vehicleId ?? null, image_urls: imageUrls }).eq("id", editing.id);
-        await logAction(supabase, {
-          table_name: "pending_tasks", record_id: editing.id, action: "update",
-          description: `Editó cotización — ${form.name} | ${form.vehicle || "Sin vehículo"} | ${statusLabel[form.status]}`,
-          user_email: userEmail,
-          before_data: before ?? undefined,
-          after_data: { name: form.name, phone: form.phone, vehicle: form.vehicle, status: form.status, description: form.description, notes: form.notes },
-        });
-      } else {
-        const id = uuidv4();
-        await supabase.from("pending_tasks").insert({ id, ...form, customer_id: customerId, vehicle_id: vehicleId, image_urls: imageUrls });
-        if (detailItems.length > 0) {
-          await supabase.from("quote_items").insert(detailItems.map(item => ({ id: item.id, task_id: id, description: item.description })));
-        }
-        await logAction(supabase, {
-          table_name: "pending_tasks", record_id: id, action: "create",
-          description: `Nueva cotización — ${form.name} | ${form.vehicle || "Sin vehículo"} | ${statusLabel[form.status]}`,
-          user_email: userEmail,
-        });
-        await notifyAdmin(supabase, { type: "quote", message: `Nueva cotización — ${form.name}`, record_id: id });
-      }
-      setIsOpen(false); resetForm(); setEditing(null); fetchTasks(search);
-    } finally {
-      setSaving(false);
+    let beforeData: Record<string, unknown> | undefined;
+    if (editing) {
+      const { data: before } = await supabase.from("pending_tasks").select("*").eq("id", editing.id).single();
+      beforeData = before ?? undefined;
+    }
+
+    const result = await doSaveTask({
+      name: form.name,
+      phone: form.phone,
+      description: form.description,
+      vehicle: form.vehicle,
+      status: form.status,
+      customerId,
+      vehicleId,
+      imageUrls: form.image_urls ?? [],
+      imageFiles,
+      detailItems,
+      editingId: editing?.id,
+      userEmail,
+      notes: form.notes,
+      beforeData,
+    });
+
+    if (result) {
+      setIsOpen(false);
+      resetForm();
+      setEditing(null);
+      fetchTasks(search);
     }
   };
 

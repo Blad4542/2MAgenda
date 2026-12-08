@@ -15,7 +15,10 @@ import Modal from "@/components/Modal";
 import { v4 as uuidv4 } from "uuid";
 import { waUrl, WaIcon } from "@/utils/wa";
 import { inp, lbl } from "@/utils/styles";
-import { lookupCustomer, findOrCreateCustomer, getCustomerVehicles, findOrCreateVehicle, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
+import { findOrCreateCustomer, findOrCreateVehicle, getCustomerVehicles, buildVehicleDescription, vehicleLabel, type VehicleRecord } from "@/utils/customers";
+import { useTablePagination } from "@/hooks/useTablePagination";
+import { useCustomerLookup } from "@/hooks/useCustomerLookup";
+import { useSaveOrder } from "@/hooks/useSaveOrder";
 
 type OrderStatus = "Por pedir" | "Pedido" | "En local" | "Entregado" | "Garantía";
 
@@ -37,8 +40,6 @@ interface OrderItem {
   price?: number | null;
   completed?: boolean;
 }
-
-const PAGE_SIZE = 10;
 
 const actionLabel: Record<string, string> = { create: "Creado", update: "Editado", delete: "Eliminado" };
 
@@ -64,11 +65,7 @@ function OrderTable({ list, title, orderItemDescriptions, onEdit, onDelete, onHi
   orderItemDescriptions: Record<string, string[]>;
   onEdit: (o: Order) => void; onDelete: (o: Order) => void; onHistory: (o: Order) => void; onPrint: (o: Order) => void; onPreview: (o: Order) => void; onAgendar?: (o: Order) => void; onConvertToQuote: (o: Order) => void;
 }) {
-  const [page, setPage] = useState(0);
-  const totalPages = Math.ceil(list.length / PAGE_SIZE);
-  const paginated = list.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setPage(0); }, [list.length]);
+  const { page, paginated, totalPages, setPage, pageSize } = useTablePagination(list);
 
   return (
     <div className="mb-8">
@@ -153,7 +150,7 @@ function OrderTable({ list, title, orderItemDescriptions, onEdit, onDelete, onHi
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 bg-gray-50">
               <span className="text-xs text-gray-400">
-                {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, list.length)} de {list.length}
+                {page * pageSize + 1}–{Math.min((page + 1) * pageSize, list.length)} de {list.length}
               </span>
               <div className="flex gap-1">
                 <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-200 disabled:opacity-30 transition-colors">
@@ -178,9 +175,7 @@ export default function OrdersPage() {
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
   const [form, setForm] = useState(emptyForm);
-  const [customerVehicles, setCustomerVehicles] = useState<VehicleRecord[]>([]);
-  const [isNewVehicle, setIsNewVehicle] = useState(true);
-  const [vehicleFields, setVehicleFields] = useState({ make: "", model: "", year: "" });
+  const { lookup: lookupPhone, customerVehicles, isNewVehicle, vehicleFields, setVehicleFields, setCustomerVehicles, setIsNewVehicle } = useCustomerLookup(supabase);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [onlyWithBalance, setOnlyWithBalance] = useState(false);
@@ -190,8 +185,7 @@ export default function OrdersPage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [previewOrder, setPreviewOrder] = useState<Order | null>(null);
   const [previewHtml, setPreviewHtml] = useState("");
-  const [formError, setFormError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const { saving, formError, setFormError, save: doSaveOrder } = useSaveOrder(supabase);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [detailItems, setDetailItems] = useState<OrderItem[]>([]);
   const [newItemText, setNewItemText] = useState("");
@@ -259,21 +253,14 @@ export default function OrdersPage() {
   const handleBalanceFilter = (checked: boolean) => { setOnlyWithBalance(checked); fetchOrders(search, checked); };
 
   const onPhoneBlur = async () => {
-    const digits = form.phone.replace(/\D/g, "");
-    if (!digits || digits.length < 6) return;
-    const match = await lookupCustomer(supabase, form.phone);
-    if (!match) { setCustomerVehicles([]); setIsNewVehicle(true); return; }
-    const vehicles = await getCustomerVehicles(supabase, match.id);
-    setCustomerVehicles(vehicles);
-    setIsNewVehicle(vehicles.length === 0);
-    const firstV = vehicles[0];
-    if (firstV) setVehicleFields({ make: firstV.make ?? "", model: firstV.model ?? "", year: firstV.year ? String(firstV.year) : "" });
+    const { customer, firstVehicle } = await lookupPhone(form.phone);
+    if (!customer) return;
     setForm(f => ({
       ...f,
-      customer_name: f.customer_name || match.name,
-      customer_id: match.id,
-      vehicle_id: firstV?.id ?? "",
-      vehicle: firstV ? vehicleLabel(firstV) : f.vehicle,
+      customer_name: f.customer_name || customer.name,
+      customer_id: customer.id,
+      vehicle_id: firstVehicle?.id ?? "",
+      vehicle: firstVehicle ? vehicleLabel(firstVehicle) : f.vehicle,
     }));
   };
 
@@ -519,71 +506,49 @@ export default function OrdersPage() {
     if (!name) { setFormError("Nombre es obligatorio."); return; }
     if (form.phone.trim() && form.phone.replace(/\D/g, "").length < 8) { setFormError("El teléfono debe tener al menos 8 dígitos."); return; }
     if (detailItems.length === 0) { setFormError("Debes agregar al menos una tarea."); return; }
-    setFormError("");
-    setSaving(true);
-    try {
-      let customerId = form.customer_id || undefined;
-      let vehicleId = form.vehicle_id || undefined;
-      const phone = form.phone.trim();
-      if (phone && name) {
-        const c = await findOrCreateCustomer(supabase, phone, name);
-        if (c) { customerId = c; if (name.trim()) await supabase.from("customers").update({ name: name.trim() }).eq("id", c); }
-        const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
-        if (customerId && vDesc.trim()) {
-          if (!isNewVehicle && vehicleId) {
-            await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
-          } else {
-            vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
-          }
+
+    let customerId = form.customer_id || undefined;
+    let vehicleId = form.vehicle_id || undefined;
+    const phone = form.phone.trim();
+    if (phone && name) {
+      const c = await findOrCreateCustomer(supabase, phone, name);
+      if (c) { customerId = c; if (name.trim()) await supabase.from("customers").update({ name: name.trim() }).eq("id", c); }
+      const vDesc = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
+      if (customerId && vDesc.trim()) {
+        if (!isNewVehicle && vehicleId) {
+          await supabase.from("vehicles").update({ make: vehicleFields.make || null, model: vehicleFields.model || null, year: vehicleFields.year ? Number(vehicleFields.year) : null, description: vDesc }).eq("id", vehicleId);
+        } else {
+          vehicleId = await findOrCreateVehicle(supabase, customerId, { make: vehicleFields.make, model: vehicleFields.model, year: vehicleFields.year, description: vDesc });
         }
       }
-      const vehicleText = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
-      let imageUrls = [...(form.image_urls ?? [])];
-      if (imageFiles.length > 0) {
-        const baseId = editing?.id ?? uuidv4();
-        const uploaded = await Promise.all(imageFiles.map(async (file) => {
-          const ext = file.name.split(".").pop() ?? "jpg";
-          const path = `orders/${baseId}_${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-          const { data, error } = await supabase.storage.from("order-images").upload(path, file, { upsert: false });
-          if (error) return null;
-          return supabase.storage.from("order-images").getPublicUrl(data.path).data.publicUrl;
-        }));
-        const failed = uploaded.filter(u => u === null);
-        if (failed.length) { setFormError(`Error al subir ${failed.length} imagen(es).`); setSaving(false); return; }
-        imageUrls = [...imageUrls, ...(uploaded as string[])];
-      }
-      const payload = {
-        customer_name: name, phone, product_description: form.product_description?.trim() || null,
-        total_amount: Number(form.total_amount) || 0, initial_payment: Number(form.initial_payment) || 0,
-        status: form.status, customer_id: customerId || null,
-        vehicle: vehicleText || null, vehicle_id: vehicleId || null,
-        image_urls: imageUrls.length ? imageUrls : null,
-      };
-      if (editing) {
-        const { data: before } = await supabase.from("orders").select("*").eq("id", editing.id).single();
-        const { error } = await supabase.from("orders").update(payload).eq("id", editing.id);
-        if (error) throw new Error(error.message);
-        await logAction(supabase, {
-          table_name: "orders", record_id: editing.id, action: "update",
-          description: `Editó pedido — ${name} | ${payload.vehicle || "Sin vehículo"} | ${payload.status} | ₡${Number(form.total_amount).toLocaleString("es-CR")}`,
-          user_email: userEmail,
-          before_data: before ?? undefined,
-          after_data: { customer_name: name, phone, vehicle: payload.vehicle, status: payload.status, total_amount: payload.total_amount, initial_payment: payload.initial_payment, product_description: payload.product_description },
-        });
-      } else {
-        const id = uuidv4();
-        const { error } = await supabase.from("orders").insert({ id, order_date: new Date().toISOString().split("T")[0], ...payload });
-        if (error) throw new Error(error.message);
-        if (detailItems.length > 0) {
-          await supabase.from("order_items").insert(detailItems.map(item => ({ id: item.id, order_id: id, description: item.description, price: item.price ?? null })));
-        }
-        await logAction(supabase, {
-          table_name: "orders", record_id: id, action: "create",
-          description: `Nuevo pedido — ${name} | ${payload.vehicle || "Sin vehículo"} | ${payload.status} | ₡${Number(form.total_amount).toLocaleString("es-CR")}`,
-          user_email: userEmail,
-        });
-        await notifyAdmin(supabase, { type: "order", message: `Nuevo pedido — ${name}`, record_id: id });
-      }
+    }
+    const vehicleText = buildVehicleDescription(vehicleFields.make, vehicleFields.model, vehicleFields.year) || form.vehicle || "";
+
+    let beforeData: Record<string, unknown> | undefined;
+    if (editing) {
+      const { data: before } = await supabase.from("orders").select("*").eq("id", editing.id).single();
+      beforeData = before ?? undefined;
+    }
+
+    const result = await doSaveOrder({
+      name,
+      phone,
+      productDescription: form.product_description,
+      totalAmount: Number(form.total_amount) || 0,
+      initialPayment: Number(form.initial_payment) || 0,
+      status: form.status,
+      customerId,
+      vehicleId,
+      vehicleText,
+      imageUrls: form.image_urls ?? [],
+      imageFiles,
+      detailItems,
+      editingId: editing?.id,
+      userEmail,
+      beforeData,
+    });
+
+    if (result) {
       setIsOpen(false);
       setForm(emptyForm);
       setEditing(null);
@@ -594,10 +559,6 @@ export default function OrdersPage() {
       setNewItemText("");
       setNewItemPrice("");
       fetchOrders();
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Error al guardar. Intenta de nuevo.");
-    } finally {
-      setSaving(false);
     }
   };
 
