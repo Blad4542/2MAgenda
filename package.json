@@ -20,7 +20,7 @@
     "jwt-decode": "^4.0.0",
     "lucide-react": "^0.515.0",
     "next": "^15.5.18",
-    "postcss": "8.4.33",
+    "postcss": "^8.5.23",
     "react": "18.2.0",
     "react-datepicker": "^6.6.0",
     "react-dom": "18.2.0",
@@ -28,6 +28,9 @@
     "tailwindcss": "3.4.1",
     "typescript": "5.3.3",
     "uuid": "^11.1.0"
+  },
+  "overrides": {
+    "postcss": "^8.5.23"
   },
   "devDependencies": {
     "@ai-hero/sandcastle": "^0.18.0",
