@@ -51,6 +51,22 @@ describe("saveOrder", () => {
     expect(updateMock).toHaveBeenCalledOnce();
   });
 
+  it("vehicle_id: null (sin vehículo) → saves with vehicle_id null not undefined", async () => {
+    const supabase = createSupabaseMock();
+    const insertMock = vi.fn().mockResolvedValue({ error: null });
+    (supabase.from as ReturnType<typeof vi.fn>).mockImplementation((table: string) => {
+      if (table === "orders") return { insert: insertMock };
+      if (table === "order_items") return { insert: vi.fn().mockResolvedValue({ error: null }) };
+      if (table === "audit_log") return { insert: vi.fn().mockResolvedValue({ error: null }) };
+      return { insert: vi.fn().mockResolvedValue({ error: null }) };
+    });
+
+    await saveOrder({ ...baseParams, vehicleId: undefined, supabase });
+    const insertedRecord = insertMock.mock.calls[0][0];
+    expect(insertedRecord).toHaveProperty("vehicle_id", null);
+    expect(insertedRecord.vehicle_id).not.toBeUndefined();
+  });
+
   it("Supabase error on insert → throws with error message", async () => {
     const supabase = createSupabaseMock();
     (supabase.from as ReturnType<typeof vi.fn>).mockImplementation((table: string) => {

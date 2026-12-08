@@ -56,9 +56,9 @@ export async function saveOrder(params: SaveOrderParams): Promise<SaveOrderResul
     total_amount: Number(totalAmount) || 0,
     initial_payment: Number(initialPayment) || 0,
     status,
-    customer_id: customerId || null,
+    customer_id: customerId ?? null,
     vehicle: vehicleText || null,
-    vehicle_id: vehicleId || null,
+    vehicle_id: vehicleId ?? null,
     image_urls: imageUrls.length ? imageUrls : null,
   };
 
