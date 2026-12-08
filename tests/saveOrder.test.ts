@@ -64,7 +64,6 @@ describe("saveOrder", () => {
     await saveOrder({ ...baseParams, vehicleId: undefined, supabase });
     const insertedRecord = insertMock.mock.calls[0][0];
     expect(insertedRecord).toHaveProperty("vehicle_id", null);
-    expect(insertedRecord.vehicle_id).not.toBeUndefined();
   });
 
   it("Supabase error on insert → throws with error message", async () => {
