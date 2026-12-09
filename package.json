@@ -9,6 +9,7 @@
     "test:watch": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vitest",
     "test:ui": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vitest --ui",
     "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit",
     "sandcastle": "GH_TOKEN=$(gh auth token) npx tsx .sandcastle/main.mts"
   },
   "dependencies": {
