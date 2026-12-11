@@ -1,6 +1,7 @@
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
 import DashboardCharts from "@/components/DashboardCharts";
+import { getStockStatusLabel } from "@/utils/inventoryLabel";
 
 export const dynamic = "force-dynamic";
 import { Calendar, ClipboardList, ShoppingBag, Package, AlertCircle, TrendingUp } from "lucide-react";
@@ -53,7 +54,7 @@ export default async function DashboardHome() {
     supabase
       .from("botaguas")
       .select("id, brand, model, year_start, quantity")
-      .eq("quantity", 0),
+      .lte("quantity", 2),
 
     supabase
       .from("orders")
@@ -227,7 +228,7 @@ export default async function DashboardHome() {
 
         <Link href="/dashboard/botaguas" className="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-medium text-gray-500">Sin inventario</span>
+            <span className="text-sm font-medium text-gray-500">Inventario bajo o agotado</span>
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${lowList.length > 0 ? "bg-red-50" : "bg-gray-100"}`}>
               {lowList.length > 0
                 ? <AlertCircle size={18} className="text-red-500" />
@@ -237,7 +238,7 @@ export default async function DashboardHome() {
           </div>
           <p className="text-3xl font-bold text-gray-900">{lowList.length}</p>
           <p className="mt-2 text-xs text-gray-500">
-            {lowList.length > 0 ? "Referencias agotadas" : "Todo en stock"}
+            {getStockStatusLabel(lowList)}
           </p>
         </Link>
       </div>
