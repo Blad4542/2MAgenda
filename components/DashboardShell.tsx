@@ -70,7 +70,6 @@ interface Notif {
   created_at: string;
 }
 
-
 export default function DashboardShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
