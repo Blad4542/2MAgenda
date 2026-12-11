@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { saveTask, type SaveTaskParams, type SaveTaskResult } from "@/utils/saveTask";
 
@@ -15,8 +15,11 @@ interface UseSaveTaskReturn {
 export function useSaveTask(supabase: SupabaseClient): UseSaveTaskReturn {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const savingRef = useRef(false);
 
   const save = async (params: SaveTaskInput): Promise<SaveTaskResult | null> => {
+    if (savingRef.current) return null;
+    savingRef.current = true;
     setSaving(true);
     setFormError("");
     try {
@@ -26,6 +29,7 @@ export function useSaveTask(supabase: SupabaseClient): UseSaveTaskReturn {
       setFormError(err instanceof Error ? err.message : "Error al guardar. Intenta de nuevo.");
       return null;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
