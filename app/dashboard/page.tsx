@@ -70,17 +70,17 @@ export default async function DashboardHome() {
       .gte("appointment_date", sixMonthsAgo.toISOString()),
   ]);
 
-  const appts      = appointments ?? [];
-  const taskList   = tasks        ?? [];
-  const orderList  = orders       ?? [];
-  const lowList    = lowStock     ?? [];
+  const appts         = appointments ?? [];
+  const taskList      = tasks        ?? [];
+  const orderList     = orders       ?? [];
+  const lowList       = lowStock     ?? [];
+  const doneApptList  = doneAppts    ?? [];
 
-  // Revenue from appointment_tasks prices
   let revenueToday = 0, revenueWeek = 0, revenueMonth = 0;
   const revenueByTech: Record<string, number> = {};
   const priceMap: Record<string, number> = {};
-  if ((doneAppts ?? []).length > 0) {
-    const doneIds = (doneAppts ?? []).map(a => a.id);
+  if (doneApptList.length > 0) {
+    const doneIds = doneApptList.map(a => a.id);
     const { data: apptTaskPrices } = await supabase
       .from("appointment_tasks")
       .select("appointment_id, price")
@@ -89,7 +89,7 @@ export default async function DashboardHome() {
     for (const t of apptTaskPrices ?? []) {
       priceMap[t.appointment_id] = (priceMap[t.appointment_id] ?? 0) + (t.price ?? 0);
     }
-    for (const a of doneAppts ?? []) {
+    for (const a of doneApptList) {
       const amt = priceMap[a.id] ?? 0;
       const apptDate = new Date(a.appointment_date);
       if (apptDate >= startOfDay && apptDate <= endOfDay) revenueToday += amt;
@@ -102,10 +102,8 @@ export default async function DashboardHome() {
     }
   }
 
-  // Build monthly revenue for last 6 months from appointment_tasks
-  const monthlyRevenue = buildMonthlyRevenue(doneAppts ?? [], priceMap, today);
+  const monthlyRevenue = buildMonthlyRevenue(doneApptList, priceMap, today);
 
-  // Citas por técnico este mes
   const techCount: Record<string, number> = {};
   for (const a of techData ?? []) {
     const p = a.assigned_person ?? "—";
@@ -115,7 +113,6 @@ export default async function DashboardHome() {
 
   const techRevenue = Object.entries(revenueByTech).map(([tecnico, ingresos]) => ({ tecnico, ingresos }));
 
-  // Estado de cotizaciones
   const taskStatuses = [
     { name: "Pendiente", value: taskList.filter(t => t.status === "Pending").length },
     { name: "Cotizando", value: taskList.filter(t => t.status === "Quoting").length },
