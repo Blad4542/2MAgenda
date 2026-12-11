@@ -175,6 +175,17 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
   };
 
+  const handleNotifClick = async (n: Notif) => {
+    setNotifOpen(false);
+    if (!n.read) {
+      await supabase.from("notifications").update({ read: true }).eq("id", n.id);
+      setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x));
+    }
+    if (n.record_id) {
+      router.push(n.type === "order" ? "/dashboard/orders" : "/dashboard/tasks");
+    }
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     router.push("/login");
@@ -251,7 +262,11 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                       <li className="px-4 py-6 text-center text-sm text-gray-400">Sin notificaciones</li>
                     )}
                     {notifications.map(n => (
-                      <li key={n.id} className={`flex gap-3 px-4 py-3 ${n.read ? "bg-white" : "bg-blue-50"}`}>
+                      <li
+                        key={n.id}
+                        onClick={() => handleNotifClick(n)}
+                        className={`flex gap-3 px-4 py-3 cursor-pointer transition-colors hover:bg-gray-50 ${n.read ? "bg-white" : "bg-blue-50"}`}
+                      >
                         <span className="text-lg shrink-0">{n.type === "order" ? "📦" : "📋"}</span>
                         <div className="min-w-0">
                           <p className="text-sm text-gray-800 truncate">{n.message}</p>
