@@ -2,6 +2,7 @@ import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
 import DashboardCharts from "@/components/DashboardCharts";
 import { getStockStatusLabel } from "@/utils/inventoryLabel";
+import { buildMonthlyRevenue } from "@/utils/monthlyRevenue";
 
 export const dynamic = "force-dynamic";
 import { Calendar, ClipboardList, ShoppingBag, Package, AlertCircle, TrendingUp } from "lucide-react";
@@ -32,7 +33,6 @@ export default async function DashboardHome() {
     { data: tasks },
     { data: orders },
     { data: lowStock },
-    { data: revenueData },
     { data: techData },
     { data: doneAppts },
   ] = await Promise.all([
@@ -57,23 +57,17 @@ export default async function DashboardHome() {
       .lte("quantity", 2),
 
     supabase
-      .from("orders")
-      .select("order_date, total_amount")
-      .gte("order_date", sixMonthsAgo.toISOString().split("T")[0]),
-
-    supabase
       .from("appointments")
       .select("assigned_person")
       .gte("appointment_date", startOfMonth.toISOString())
       .lte("appointment_date", endOfMonth.toISOString()),
 
-    // Revenue: appointment_tasks with price for done/delivered appointments this month
+    // Revenue: done/delivered appointments for last 6 months (cards + chart)
     supabase
       .from("appointments")
       .select("id, assigned_person, appointment_date")
       .in("status", ["done", "delivered"])
-      .gte("appointment_date", startOfMonth.toISOString())
-      .lte("appointment_date", endOfMonth.toISOString()),
+      .gte("appointment_date", sixMonthsAgo.toISOString()),
   ]);
 
   const appts      = appointments ?? [];
@@ -84,6 +78,7 @@ export default async function DashboardHome() {
   // Revenue from appointment_tasks prices
   let revenueToday = 0, revenueWeek = 0, revenueMonth = 0;
   const revenueByTech: Record<string, number> = {};
+  const priceMap: Record<string, number> = {};
   if ((doneAppts ?? []).length > 0) {
     const doneIds = (doneAppts ?? []).map(a => a.id);
     const { data: apptTaskPrices } = await supabase
@@ -91,7 +86,6 @@ export default async function DashboardHome() {
       .select("appointment_id, price")
       .in("appointment_id", doneIds)
       .not("price", "is", null);
-    const priceMap: Record<string, number> = {};
     for (const t of apptTaskPrices ?? []) {
       priceMap[t.appointment_id] = (priceMap[t.appointment_id] ?? 0) + (t.price ?? 0);
     }
@@ -100,25 +94,16 @@ export default async function DashboardHome() {
       const apptDate = new Date(a.appointment_date);
       if (apptDate >= startOfDay && apptDate <= endOfDay) revenueToday += amt;
       if (apptDate >= startOfWeek && apptDate <= endOfWeek) revenueWeek += amt;
-      revenueMonth += amt;
-      const tech = a.assigned_person ?? "—";
-      revenueByTech[tech] = (revenueByTech[tech] ?? 0) + amt;
+      if (apptDate >= startOfMonth && apptDate <= endOfMonth) {
+        revenueMonth += amt;
+        const tech = a.assigned_person ?? "—";
+        revenueByTech[tech] = (revenueByTech[tech] ?? 0) + amt;
+      }
     }
   }
 
-  // Build monthly revenue for last 6 months
-  const monthlyMap: Record<string, number> = {};
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-    const key = d.toLocaleDateString("es-CR", { month: "short", year: "2-digit" });
-    monthlyMap[key] = 0;
-  }
-  for (const r of revenueData ?? []) {
-    const d = new Date(r.order_date + "T12:00:00");
-    const key = d.toLocaleDateString("es-CR", { month: "short", year: "2-digit" });
-    if (key in monthlyMap) monthlyMap[key] += r.total_amount ?? 0;
-  }
-  const monthlyRevenue = Object.entries(monthlyMap).map(([month, ingresos]) => ({ month, ingresos }));
+  // Build monthly revenue for last 6 months from appointment_tasks
+  const monthlyRevenue = buildMonthlyRevenue(doneAppts ?? [], priceMap, today);
 
   // Citas por técnico este mes
   const techCount: Record<string, number> = {};
