@@ -6,17 +6,19 @@ import {
 
 interface MonthlyRevenue { month: string; ingresos: number; }
 interface TechAppointment { tecnico: string; citas: number; }
+interface TechRevenue { tecnico: string; ingresos: number; }
 interface TaskStatus { name: string; value: number; }
 
 interface Props {
   monthlyRevenue: MonthlyRevenue[];
   techAppointments: TechAppointment[];
   taskStatuses: TaskStatus[];
+  techRevenue: TechRevenue[];
 }
 
 const PIE_COLORS = ["#f59e0b", "#3b82f6", "#10b981"];
 
-export default function DashboardCharts({ monthlyRevenue, techAppointments, taskStatuses }: Props) {
+export default function DashboardCharts({ monthlyRevenue, techAppointments, taskStatuses, techRevenue }: Props) {
   return (
     <div className="mt-8">
       <h2 className="text-lg font-semibold text-gray-900 mb-5">Estadísticas</h2>
@@ -67,6 +69,26 @@ export default function DashboardCharts({ monthlyRevenue, techAppointments, task
               <Bar dataKey="citas" fill="#07C3F8" radius={[6, 6, 0, 0]} maxBarSize={48} />
             </BarChart>
           </ResponsiveContainer>
+        </div>
+
+        {/* Ingresos por técnico */}
+        <div className="lg:col-span-3 bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
+          <p className="text-sm font-semibold text-gray-700 mb-4">Ingresos este mes por técnico</p>
+          {techRevenue.length === 0 ? (
+            <div className="flex items-center justify-center h-[180px] text-sm text-gray-400">
+              Sin ingresos registrados este mes
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={180}>
+              <BarChart data={techRevenue} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" vertical={false} />
+                <XAxis dataKey="tecnico" tick={{ fontSize: 11, fill: "#9ca3af" }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: "#9ca3af" }} axisLine={false} tickLine={false} tickFormatter={v => `₡${(v / 1000).toFixed(0)}k`} />
+                <Tooltip formatter={(v) => [`₡${Number(v).toLocaleString("es-CR")}`, "Ingresos"]} contentStyle={{ borderRadius: 12, border: "1px solid #e5e7eb", fontSize: 12 }} />
+                <Bar dataKey="ingresos" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={48} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
       </div>

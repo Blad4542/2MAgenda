@@ -113,6 +113,8 @@ export default async function DashboardHome() {
   }
   const techAppointments = Object.entries(techCount).map(([tecnico, citas]) => ({ tecnico, citas }));
 
+  const techRevenue = Object.entries(revenueByTech).map(([tecnico, ingresos]) => ({ tecnico, ingresos }));
+
   // Estado de cotizaciones
   const taskStatuses = [
     { name: "Pendiente", value: taskList.filter(t => t.status === "Pending").length },
@@ -292,7 +294,7 @@ export default async function DashboardHome() {
         </div>
       </div>
 
-      <DashboardCharts monthlyRevenue={monthlyRevenue} techAppointments={techAppointments} taskStatuses={taskStatuses} />
+      <DashboardCharts monthlyRevenue={monthlyRevenue} techAppointments={techAppointments} taskStatuses={taskStatuses} techRevenue={techRevenue} />
     </div>
   );
 }
