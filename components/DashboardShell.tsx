@@ -8,6 +8,7 @@ import {
   Home, Calendar, FileText, ShoppingCart, LogOut, Droplets, Menu, X, Users, HardHat, ChevronLeft, ChevronRight, ClipboardList, Bell,
 } from "lucide-react";
 import { RoleContext, type Role } from "@/contexts/RoleContext";
+import { timeAgo } from "@/utils/timeAgo";
 
 const baseNavItems = [
   { href: "/dashboard",              icon: Home,         label: "Inicio",                  roles: ["admin"] as Role[] },
@@ -69,15 +70,6 @@ interface Notif {
   created_at: string;
 }
 
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const m = Math.floor(diff / 60000);
-  if (m < 1) return "hace un momento";
-  if (m < 60) return `hace ${m} min`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `hace ${h} h`;
-  return "ayer";
-}
 
 export default function DashboardShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -166,7 +158,11 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const unreadCount = notifications.filter(n => !n.read).length;
 
   const openNotifications = async () => {
-    setNotifOpen(v => !v);
+    const opening = !notifOpen;
+    setNotifOpen(opening);
+    if (opening && unreadCount > 0) {
+      await markAllRead();
+    }
   };
 
   const markAllRead = async () => {
