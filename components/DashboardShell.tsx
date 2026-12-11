@@ -81,6 +81,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const [userId, setUserId] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notif[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [clearAllConfirm, setClearAllConfirm] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
   const router   = useRouter();
   const pathname = usePathname();
@@ -160,6 +161,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const openNotifications = async () => {
     const opening = !notifOpen;
     setNotifOpen(opening);
+    if (!opening) setClearAllConfirm(false);
     if (opening && unreadCount > 0) {
       await markAllRead();
     }
@@ -173,6 +175,26 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       .eq("user_id", userId)
       .eq("read", false);
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+  };
+
+  const deleteNotif = async (id: string) => {
+    const removed = notifications.find(n => n.id === id);
+    setNotifications(prev => prev.filter(n => n.id !== id));
+    const { error } = await supabase.from("notifications").delete().eq("id", id);
+    if (error && removed) {
+      setNotifications(prev =>
+        [removed, ...prev].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      );
+    }
+  };
+
+  const clearAllNotifs = async () => {
+    if (!userId) return;
+    const backup = [...notifications];
+    setNotifications([]);
+    setClearAllConfirm(false);
+    const { error } = await supabase.from("notifications").delete().eq("user_id", userId);
+    if (error) setNotifications(backup);
   };
 
   const handleNotifClick = async (n: Notif) => {
@@ -251,11 +273,29 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 <div className="fixed right-4 top-14 z-[400] w-80 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden">
                   <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100">
                     <span className="text-sm font-semibold text-gray-800">Notificaciones</span>
-                    {unreadCount > 0 && (
-                      <button onClick={markAllRead} className="text-xs text-[#07C3F8] hover:underline">
-                        Marcar todo como leído
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {unreadCount > 0 && (
+                        <button onClick={markAllRead} className="text-xs text-[#07C3F8] hover:underline">
+                          Marcar todo como leído
+                        </button>
+                      )}
+                      {notifications.length > 0 && (
+                        clearAllConfirm ? (
+                          <div className="flex items-center gap-1">
+                            <button onClick={clearAllNotifs} className="text-xs text-red-600 font-medium hover:underline">
+                              ¿Confirmar?
+                            </button>
+                            <button onClick={() => setClearAllConfirm(false)} aria-label="Cancelar" className="text-gray-400 hover:text-gray-600">
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button onClick={() => setClearAllConfirm(true)} className="text-xs text-gray-400 hover:text-red-500 transition-colors">
+                            Limpiar todo
+                          </button>
+                        )
+                      )}
+                    </div>
                   </div>
                   <ul className="max-h-72 overflow-y-auto divide-y divide-gray-50">
                     {notifications.length === 0 && (
@@ -265,13 +305,20 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                       <li
                         key={n.id}
                         onClick={() => handleNotifClick(n)}
-                        className={`flex gap-3 px-4 py-3 cursor-pointer transition-colors hover:bg-gray-50 ${n.read ? "bg-white" : "bg-blue-50"}`}
+                        className={`group flex items-start gap-3 px-4 py-3 cursor-pointer transition-colors hover:bg-gray-50 ${n.read ? "bg-white" : "bg-blue-50"}`}
                       >
                         <span className="text-lg shrink-0">{n.type === "order" ? "📦" : "📋"}</span>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="text-sm text-gray-800 truncate">{n.message}</p>
                           <p className="text-xs text-gray-400 mt-0.5">{timeAgo(n.created_at)}</p>
                         </div>
+                        <button
+                          onClick={e => { e.stopPropagation(); deleteNotif(n.id); }}
+                          aria-label="Eliminar notificación"
+                          className="shrink-0 opacity-0 group-hover:opacity-100 p-1 rounded text-gray-300 hover:text-red-500 transition-all mt-0.5"
+                        >
+                          <X size={12} />
+                        </button>
                       </li>
                     ))}
                   </ul>
