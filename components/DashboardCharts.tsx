@@ -46,15 +46,20 @@ export default function DashboardCharts({ monthlyRevenue, techAppointments, task
 
         {/* Distribución cotizaciones */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-          <p className="text-sm font-semibold text-gray-700 mb-4">Estado de cotizaciones</p>
-          <ResponsiveContainer width="100%" height={220}>
-            <PieChart>
-              <Pie data={taskStatuses} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={72} label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`} labelLine={false} fontSize={11}>
-                {taskStatuses.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
-              </Pie>
-              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e5e7eb", fontSize: 12 }} />
-            </PieChart>
-          </ResponsiveContainer>
+          <p className="text-sm font-semibold text-gray-700 mb-1">Estado de cotizaciones</p>
+          <p className="text-xs text-gray-400 mb-3">Este mes</p>
+          {taskStatuses.length === 0 ? (
+            <div className="flex items-center justify-center h-[220px] text-sm text-gray-400">Sin cotizaciones este mes</div>
+          ) : (
+            <ResponsiveContainer width="100%" height={220}>
+              <PieChart>
+                <Pie data={taskStatuses} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={72} label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`} labelLine={false} fontSize={11}>
+                  {taskStatuses.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                </Pie>
+                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e5e7eb", fontSize: 12 }} />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         {/* Citas por técnico */}

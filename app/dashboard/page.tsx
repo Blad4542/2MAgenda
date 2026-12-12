@@ -43,7 +43,11 @@ export default async function DashboardHome() {
       .lt("appointment_date",  endOfDay.toISOString())
       .order("start_time", { ascending: true }),
 
-    supabase.from("pending_tasks").select("id, status"),
+    supabase
+      .from("pending_tasks")
+      .select("id, status")
+      .gte("created_at", startOfMonth.toISOString())
+      .lte("created_at", endOfMonth.toISOString()),
 
     supabase
       .from("orders")
@@ -185,7 +189,7 @@ export default async function DashboardHome() {
 
         <Link href="/dashboard/tasks" className="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-medium text-gray-500">Cotizaciones</span>
+            <span className="text-sm font-medium text-gray-500">Cotizaciones <span className="text-xs font-normal text-gray-400">este mes</span></span>
             <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center">
               <ClipboardList size={18} className="text-amber-500" />
             </div>
