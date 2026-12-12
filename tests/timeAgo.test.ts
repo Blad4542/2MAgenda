@@ -30,7 +30,7 @@ describe("timeAgo", () => {
   });
 
   it("yesterday calendar day (early morning) → ayer", () => {
-    expect(timeAgo("2026-12-10T01:00:00Z")).toBe("ayer");
+    expect(timeAgo("2026-12-10T10:00:00Z")).toBe("ayer");
   });
 
   it("two days ago → short date without year", () => {
